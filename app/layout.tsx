@@ -7,7 +7,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Home,
-  Search,
   CalendarRange,
   CalendarDays,
   KeyRound,
@@ -17,7 +16,6 @@ import {
 
 const navItems = [
   { name: "Home", href: "/", icon: Home },
-  { name: "Search Rooms", href: "/search", icon: Search },
   { name: "Schedule", href: "/schedule", icon: CalendarRange, badge: "NEW" },
   { name: "My Booking", href: "/my-booking", icon: CalendarDays },
   { name: "Check In", href: "/check-in", icon: KeyRound },

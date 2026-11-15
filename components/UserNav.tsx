@@ -7,7 +7,6 @@ import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import {
   Building2,
-  Search,
   Calendar,
   BookOpen,
   KeyRound,
@@ -47,7 +46,6 @@ export default function UserNav() {
 
   const navItems = [
     { href: "/", label: "Home", icon: Building2 },
-    { href: "/search", label: "Search Rooms", icon: Search },
     { href: "/schedule", label: "Schedule", icon: Calendar, badge: "LIVE" },
     {
       href: "/my-booking",

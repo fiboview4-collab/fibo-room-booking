@@ -50,6 +50,8 @@ export default function Home() {
 
   const [modalRoom, setModalRoom] = useState<Room | null>(null);
   const [gcalEventsForDate, setGcalEventsForDate] = useState<GoogleCalendarEventItem[]>([]);
+  const [todayGcalEvents, setTodayGcalEvents] = useState<GoogleCalendarEventItem[]>([]);
+  const deepLinkHandledRef = useRef<boolean>(false);
   const [formTitle, setFormTitle] = useState<string>("");
   const [formDate, setFormDate] = useState<string>(getLocalDateStr());
   const [formStart, setFormStart] = useState<string>("09:00");
@@ -191,6 +193,15 @@ export default function Home() {
   useEffect(() => {
     fetchSystemData();
 
+    fetch(`/api/calendar?date=${encodeURIComponent(todayStr)}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data.events)) {
+          setTodayGcalEvents(data.events);
+        }
+      })
+      .catch(() => {});
+
     const timer = setInterval(() => {
       const now = new Date();
       setCurrentTime(
@@ -280,6 +291,36 @@ export default function Home() {
     const em = String(end.getMinutes()).padStart(2, "0");
     setFormEnd(`${eh}:${em}`);
   };
+
+  useEffect(() => {
+    if (isAuthChecking || deepLinkHandledRef.current || rooms.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    const bookRoomParam = params.get("bookRoom");
+    if (!bookRoomParam) return;
+
+    const matched = rooms.find(
+      (r) => r.id.toUpperCase() === bookRoomParam.toUpperCase()
+    );
+    if (!matched) return;
+
+    deepLinkHandledRef.current = true;
+    handleOpenModal(matched);
+
+    const dateParam = params.get("date");
+    if (dateParam && (dateParam === todayStr || dateParam === tomorrowStr)) {
+      setFormDate(dateParam);
+    }
+
+    const startParam = params.get("start");
+    if (startParam && /^\d{2}:\d{2}$/.test(startParam)) {
+      setFormStart(startParam);
+      const [h, m] = startParam.split(":").map(Number);
+      const endH = String((h + 1) % 24).padStart(2, "0");
+      setFormEnd(`${endH}:${String(m).padStart(2, "0")}`);
+    }
+
+    window.history.replaceState({}, "", "/");
+  }, [isAuthChecking, rooms, todayStr, tomorrowStr]);
 
   const handleOpenEditModal = (room: Room) => {
     setEditingRoom(room);
@@ -764,7 +805,7 @@ export default function Home() {
       {/* Main Content */}
       <main className="p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
         {/* Banner */}
-        <div className="rounded-3xl p-6 sm:p-8 text-white bg-gradient-to-r from-slate-950 via-slate-900 to-orange-900 border border-slate-800 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+        <div className="fibo-fade-up rounded-3xl p-6 sm:p-8 text-white bg-gradient-to-r from-slate-950 via-slate-900 to-orange-900 border border-slate-800 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider bg-orange-500/20 text-orange-400 border border-orange-500/30 px-3 py-1 rounded-full">
@@ -784,7 +825,7 @@ export default function Home() {
 
           <Link
             href="/schedule"
-            className="bg-white hover:bg-orange-50 text-slate-900 hover:text-orange-600 font-bold text-xs px-5 py-3 rounded-2xl shadow-md transition-all shrink-0 flex items-center gap-2 cursor-pointer"
+            className="bg-white hover:bg-orange-50 text-slate-900 hover:text-orange-600 font-bold text-xs px-5 py-3 rounded-2xl shadow-md hover:-translate-y-0.5 hover:shadow-lg transition-all shrink-0 flex items-center gap-2 cursor-pointer"
           >
             <Calendar className="w-4 h-4 text-orange-600" /> ตารางรวม (Timeline)
           </Link>
@@ -863,6 +904,15 @@ export default function Home() {
                     b.date === todayStr &&
                     (b.status === "pending" || b.status === "checked_in")
                 );
+                const roomTodayGcal = todayGcalEvents.filter((ev) =>
+                  ev.roomIds.some((rid) => rid.toUpperCase() === room.id.toUpperCase())
+                );
+                const nowMs = Date.now();
+                const isGcalBusyNow = roomTodayGcal.some((ev) => {
+                  const s = new Date(ev.startTime).getTime();
+                  const e = new Date(ev.endTime).getTime();
+                  return !isNaN(s) && !isNaN(e) && nowMs >= s && nowMs < e;
+                });
 
                 return (
                   <div
@@ -870,11 +920,18 @@ export default function Home() {
                     className="fibo-glass-card rounded-3xl p-5 flex flex-col justify-between space-y-4 hover:-translate-y-1 hover:border-orange-300 transition-all duration-200 group"
                   >
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-1">
                         <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 font-mono">
                           LAB • FL {room.floor}
                         </span>
-                        {renderBadge(realtimeStatus)}
+                        {realtimeStatus === "available" && isGcalBusyNow ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
+                            GCal In Class
+                          </span>
+                        ) : (
+                          renderBadge(realtimeStatus)
+                        )}
                       </div>
 
                       {/* ชื่อห้อง + ปุ่มฟังก์ชันแก้ไขสำหรับ Admin */}
@@ -904,13 +961,22 @@ export default function Home() {
                     </div>
 
                     <div className="space-y-3 pt-3 border-t border-slate-100">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400 font-medium">คิวจองวันนี้</span>
-                        <span className="font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-lg">
-                          {roomTodayBookings.length > 0
-                            ? `มี ${roomTodayBookings.length} ช่วงเวลา`
-                            : "ว่างทุกช่วงเวลา"}
-                        </span>
+                      <div className="flex items-center justify-between text-[11px] gap-1.5">
+                        <span className="text-slate-400 font-medium">คิววันนี้</span>
+                        <div className="flex flex-wrap items-center justify-end gap-1">
+                          {roomTodayGcal.length > 0 && (
+                            <span className="font-bold text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-lg">
+                              GCal {roomTodayGcal.length}
+                            </span>
+                          )}
+                          <span className="font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-lg">
+                            {roomTodayBookings.length > 0
+                              ? `จอง ${roomTodayBookings.length}`
+                              : roomTodayGcal.length > 0
+                              ? "ว่างนอกคาบ"
+                              : "ว่างทั้งวัน"}
+                          </span>
+                        </div>
                       </div>
 
                       <button

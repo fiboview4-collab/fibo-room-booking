@@ -22,13 +22,15 @@ body {
   /* ผสมผสาน 3 เลเยอร์: แสงนวลมุมจอ + จุด Dot Matrix + เส้น Crosshair CAD (+) */
   background-image: 
     /* 1. แสงสีส้ม FIBO และฟ้า Cyan ละมุนที่มุมจอ (ไม่มีการใช้ blur filter ให้หน่วงเครื่อง) */
-    radial-gradient(circle at 0% 0%, rgba(249, 115, 22, 0.07) 0%, transparent 45%),
-    radial-gradient(circle at 100% 100%, rgba(14, 165, 233, 0.07) 0%, transparent 45%),
+    radial-gradient(circle at 0% 0%, rgba(249, 115, 22, 0.13) 0%, transparent 42%),
+    radial-gradient(circle at 100% 100%, rgba(14, 165, 233, 0.12) 0%, transparent 45%),
+    radial-gradient(circle at 85% 8%, rgba(168, 85, 247, 0.07) 0%, transparent 35%),
+    radial-gradient(circle at 12% 88%, rgba(16, 185, 129, 0.06) 0%, transparent 35%),
     /* 2. จุด Dot Matrix สไตล์แผงวงจร (ระยะห่าง 24px) */
     radial-gradient(rgba(148, 163, 184, 0.28) 1px, transparent 1px),
     /* 3. มาร์กเกอร์ Crosshair (+) แบบพิมพ์เขียววิศวกรรม (ระยะห่าง 120px) */
     url("data:image/svg+xml,%3Csvg width='120' height='120' viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M60 52v16M52 60h16' stroke='%23CBD5E1' stroke-width='1.2' stroke-linecap='round'/%3E%3Cpath d='M0 0h120v120H0z' fill='none' stroke='%23E2E8F0' stroke-width='0.75' stroke-dasharray='4 8' opacity='0.7'/%3E%3C/svg%3E");
-  background-size: 100% 100%, 100% 100%, 24px 24px, 120px 120px;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 24px 24px, 120px 120px;
 }
 
 /* ลายน้ำเทคโนโลยีและพิกัดดาวเทียม FIBO KMUTT บนพื้นหลัง */
@@ -90,11 +92,13 @@ body {
 .fibo-glass-card {
   position: relative;
   z-index: 2;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.86));
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  isolation: isolate;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.84));
+  border: 1px solid rgba(255, 255, 255, 0.9);
   box-shadow: 
-    0 10px 30px -5px rgba(15, 23, 42, 0.05),
-    inset 0 1px 2px 0 rgba(255, 255, 255, 1);
+    0 12px 32px -10px rgba(15, 23, 42, 0.1),
+    inset 0 1px 0 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.4);
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
               box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1),
               border-color 0.25s ease;
@@ -109,13 +113,35 @@ body {
 .grid > .fibo-glass-card:nth-child(6) { animation-delay: 0.24s; }
 .grid > .fibo-glass-card:nth-child(n+7) { animation-delay: 0.28s; }
 
+/* Liquid Glass specular highlight (sits behind content, inside the card) */
+.fibo-glass-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0) 38%),
+    radial-gradient(120% 60% at 100% 100%, rgba(249, 115, 22, 0.05) 0%, transparent 60%);
+}
+
+/* Desktop only: real frosted blur (iOS Safari / mobile stays blur-free for stability) */
+@media (min-width: 1024px) and (hover: hover) {
+  .fibo-glass-card {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.56));
+    backdrop-filter: blur(16px) saturate(175%);
+    -webkit-backdrop-filter: blur(16px) saturate(175%);
+  }
+}
+
 .fibo-glass-card:hover {
   transform: translateY(-4px);
   border-color: rgba(249, 115, 22, 0.35);
   box-shadow: 
-    0 16px 36px -8px rgba(249, 115, 22, 0.12),
-    0 4px 12px 0 rgba(15, 23, 42, 0.04),
-    inset 0 1px 2px 0 rgba(255, 255, 255, 1);
+    0 20px 40px -12px rgba(249, 115, 22, 0.18),
+    0 4px 12px 0 rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 0 rgba(255, 255, 255, 1);
 }
 
 /* แสงสะท้อนวิ่งผ่านปุ่ม Quick Book เมื่อชี้การ์ด */
@@ -182,11 +208,21 @@ body {
 
 /* แถบนำทางกระจก */
 .fibo-glass-nav {
-  background: rgba(255, 255, 255, 0.92);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.84));
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 10px 30px -8px rgba(15, 23, 42, 0.12),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.95);
+}
+
+@media (min-width: 1024px) and (hover: hover) {
+  .fibo-glass-nav {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.52));
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+  }
 }
 
 button:active,
@@ -213,6 +249,78 @@ button:active,
   animation: botJump 0.45s ease-out;
 }
 
+/* ========================================================
+   SCHEDULE & UI MICRO-ANIMATIONS (iOS Safari Safe)
+   ======================================================== */
+
+@keyframes fiboFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fibo-fade-up {
+  animation: fiboFadeUp 0.38s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.fibo-stagger-1 { animation-delay: 0.04s; }
+.fibo-stagger-2 { animation-delay: 0.08s; }
+.fibo-stagger-3 { animation-delay: 0.12s; }
+.fibo-stagger-4 { animation-delay: 0.16s; }
+
+@keyframes fiboShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.fibo-shimmer {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: fiboShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes fiboLivePulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.55;
+  }
+}
+
+.fibo-live-dot {
+  animation: fiboLivePulse 2s ease-in-out infinite;
+}
+
+.fibo-event-bar {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              filter 0.2s ease;
+}
+
+.fibo-event-bar:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fibo-cyber-grid::after,
+  .fibo-glass-card,
+  .fibo-fade-up,
+  .fibo-shimmer,
+  .fibo-live-dot,
+  .fixed.bottom-6 svg {
+    animation: none !important;
+  }
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
@@ -230,4 +338,206 @@ button:active,
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 1);
+}
+
+/* ========================================================
+   LIQUID GLASS LANDING (Login) — transform/opacity only,
+   no blur filters on mobile (iOS Safari safe)
+   ======================================================== */
+
+.fibo-liquid {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.7));
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 10px 30px -10px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.35);
+}
+
+.fibo-liquid::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(170deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 45%);
+}
+
+@media (min-width: 1024px) and (hover: hover) {
+  .fibo-liquid {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.28));
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+  }
+}
+
+/* Slow cinematic zoom on hero photo */
+@keyframes fiboKenBurns {
+  0% { transform: scale(1.04) translate3d(0, 0, 0); }
+  100% { transform: scale(1.14) translate3d(0, -1.5%, 0); }
+}
+.fibo-kenburns {
+  animation: fiboKenBurns 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* Soft floating color orbs (pure radial gradients, no filter) */
+@keyframes fiboBlob {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  33% { transform: translate3d(4%, -6%, 0) scale(1.08); }
+  66% { transform: translate3d(-5%, 4%, 0) scale(0.95); }
+}
+.fibo-blob {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: fiboBlob 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Floating #tags */
+@keyframes fiboFloat {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -10px, 0); }
+}
+.fibo-float { animation: fiboFloat 6s ease-in-out infinite; }
+.fibo-float-d1 { animation-delay: -1.2s; }
+.fibo-float-d2 { animation-delay: -2.4s; }
+.fibo-float-d3 { animation-delay: -3.6s; }
+
+/* Hero entrance (bigger, springier than fade-up) */
+@keyframes fiboRise {
+  from { opacity: 0; transform: translate3d(0, 28px, 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.fibo-rise { animation: fiboRise 0.9s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.fibo-delay-1 { animation-delay: 0.1s; }
+.fibo-delay-2 { animation-delay: 0.2s; }
+.fibo-delay-3 { animation-delay: 0.32s; }
+.fibo-delay-4 { animation-delay: 0.45s; }
+.fibo-delay-5 { animation-delay: 0.6s; }
+
+/* Pop-in for tags */
+@keyframes fiboPopIn {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+.fibo-pop { animation: fiboPopIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+
+/* Animated gradient headline */
+@keyframes fiboGradientShift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.fibo-gradient-text {
+  background-image: linear-gradient(100deg, #ff6b00 0%, #f59e0b 30%, #ea580c 55%, #ff6b00 80%, #fb923c 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fiboGradientShift 7s ease-in-out infinite;
+}
+
+/* Glossy sweep on primary CTA */
+.fibo-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.fibo-shine::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -75%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  transform: skewX(-20deg);
+  animation: fiboShineSweep 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes fiboShineSweep {
+  0%, 55% { left: -75%; }
+  100% { left: 130%; }
+}
+
+/* Emblem halo ring */
+@keyframes fiboHalo {
+  0% { transform: scale(0.9); opacity: 0.55; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+.fibo-halo::before,
+.fibo-halo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid rgba(255, 107, 0, 0.45);
+  animation: fiboHalo 2.8s ease-out infinite;
+  pointer-events: none;
+}
+.fibo-halo::after { animation-delay: 1.4s; }
+
+/* Scroll cue */
+@keyframes fiboScrollCue {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translate3d(0, 10px, 0); opacity: 0; }
+}
+.fibo-scroll-cue { animation: fiboScrollCue 1.8s ease-in-out infinite; }
+
+/* Scroll reveal (toggled by IntersectionObserver) */
+.fibo-reveal {
+  opacity: 0;
+  transform: translate3d(0, 32px, 0);
+  transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.fibo-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+.fibo-reveal-d1 { transition-delay: 0.08s; }
+.fibo-reveal-d2 { transition-delay: 0.16s; }
+.fibo-reveal-d3 { transition-delay: 0.24s; }
+
+/* Timeline bar grow-in */
+@keyframes fiboBarGrow {
+  from { transform: scaleX(0); opacity: 0; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+.fibo-bar-grow {
+  transform-origin: left center;
+  animation: fiboBarGrow 0.7s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* Feature icon hover lift */
+.fibo-feature:hover .fibo-feature-icon {
+  transform: translate3d(0, -6px, 0) rotate(-6deg) scale(1.06);
+}
+.fibo-feature-icon {
+  transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fibo-kenburns,
+  .fibo-blob,
+  .fibo-float,
+  .fibo-rise,
+  .fibo-pop,
+  .fibo-gradient-text,
+  .fibo-shine::after,
+  .fibo-halo::before,
+  .fibo-halo::after,
+  .fibo-scroll-cue,
+  .fibo-bar-grow {
+    animation: none !important;
+  }
+  .fibo-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
 }
