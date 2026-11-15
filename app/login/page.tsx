@@ -210,7 +210,7 @@ export default function LoginPage() {
         supabase.from("rooms").select("*").order("id", { ascending: true }),
         supabase
           .from("bookings")
-          .select("id, room_id, title, start_time, end_time, status, people_count")
+          .select("id, room_id, title, start_time, end_time, status, people, attendees")
           .in("status", ["pending", "checked_in"])
           .order("start_time", { ascending: true }),
         fetch(`/api/calendar?date=${encodeURIComponent(todayStr)}`, {
@@ -268,7 +268,7 @@ export default function LoginPage() {
               startTimeStr: sParts.timeStr,
               endTimeStr: eParts.timeStr,
               status: String(b.status || "pending"),
-              people: Number(b.people_count) || 1,
+              people: Number(b.people ?? b.attendees) || 1,
               endMs: end.getTime(),
             };
           })
