@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ROOMS_DATA as INITIAL_ROOMS, Room } from "./data";
@@ -59,6 +59,7 @@ export default function Home() {
   const [activeTimePicker, setActiveTimePicker] = useState<"start" | "end">("start");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [timeOutAlertBooking, setTimeOutAlertBooking] = useState<any | null>(null);
+  const notifiedTimeoutIdsRef = useRef<Set<string>>(new Set());
 
   const [showSmartMatchModal, setShowSmartMatchModal] = useState<boolean>(false);
   const [smartPeopleGroup, setSmartPeopleGroup] = useState<number>(4);
@@ -148,15 +149,34 @@ export default function Home() {
         setAllBookings(allBookingsData);
         setMyBookings(allBookingsData.filter((b: any) => b.email === email));
 
+        const TIMEOUT_NOTIFY_WINDOW_MS = 2 * 60 * 60 * 1000;
+        const nowMs = Date.now();
         const myCompleted = allBookingsData.filter(
           (b: any) => b.email === email && b.status === "completed"
         );
 
         for (const b of myCompleted) {
           const notifiedKey = `notified_timeout_${b.id}`;
-          if (!localStorage.getItem(notifiedKey)) {
-            setTimeOutAlertBooking(b);
+          const endMs = new Date(b.end_time).getTime();
+          const elapsedSinceEnd = nowMs - endMs;
+          const endedRecently =
+            !isNaN(endMs) &&
+            elapsedSinceEnd >= 0 &&
+            elapsedSinceEnd <= TIMEOUT_NOTIFY_WINDOW_MS;
+
+          if (!endedRecently) {
             localStorage.setItem(notifiedKey, "true");
+            notifiedTimeoutIdsRef.current.add(b.id);
+            continue;
+          }
+
+          if (
+            !notifiedTimeoutIdsRef.current.has(b.id) &&
+            !localStorage.getItem(notifiedKey)
+          ) {
+            notifiedTimeoutIdsRef.current.add(b.id);
+            localStorage.setItem(notifiedKey, "true");
+            setTimeOutAlertBooking(b);
             break;
           }
         }
@@ -397,6 +417,9 @@ export default function Home() {
       return;
 
     try {
+      notifiedTimeoutIdsRef.current.add(booking.id);
+      localStorage.setItem(`notified_timeout_${booking.id}`, "true");
+
       await supabase
         .from("bookings")
         .update({ status: "completed" })
