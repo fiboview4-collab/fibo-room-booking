@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ROOMS_DATA as INITIAL_ROOMS, Room } from "./data";
 import { createBooking } from "@/lib/booking";
+import type { GoogleCalendarEventItem } from "@/lib/google-calendar";
 import { supabase } from "@/lib/supabase";
 import {
   Building2,
@@ -48,6 +49,7 @@ export default function Home() {
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
 
   const [modalRoom, setModalRoom] = useState<Room | null>(null);
+  const [gcalEventsForDate, setGcalEventsForDate] = useState<GoogleCalendarEventItem[]>([]);
   const [formTitle, setFormTitle] = useState<string>("");
   const [formDate, setFormDate] = useState<string>(getLocalDateStr());
   const [formStart, setFormStart] = useState<string>("09:00");
@@ -267,15 +269,49 @@ export default function Home() {
     setEditRoomType(room.type || "Meeting Room");
   };
 
+  useEffect(() => {
+    if (!modalRoom) {
+      setGcalEventsForDate([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/calendar?date=${encodeURIComponent(formDate)}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled) {
+          setGcalEventsForDate(Array.isArray(data.events) ? data.events : []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setGcalEventsForDate([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [modalRoom, formDate]);
+
+  const modalRoomGcalOnDate = modalRoom
+    ? gcalEventsForDate.filter((ev) =>
+        ev.roomIds.some((rid) => rid.toUpperCase() === modalRoom.id.toUpperCase())
+      )
+    : [];
+
   const isTimeSlotTaken = (timeStr: string) => {
     if (!modalRoom) return false;
     const slotMs = new Date(`${formDate}T${timeStr}:00`).getTime();
-    return allBookings.some((b) => {
+    const takenByBooking = allBookings.some((b) => {
       if (b.room_id !== modalRoom.id) return false;
       if (b.status !== "pending" && b.status !== "checked_in") return false;
       const startMs = new Date(b.start_time).getTime();
       const endMs = new Date(b.end_time).getTime();
       return slotMs >= startMs && slotMs < endMs;
+    });
+    if (takenByBooking) return true;
+
+    return modalRoomGcalOnDate.some((ev) => {
+      const evStart = new Date(ev.startTime).getTime();
+      const evEnd = new Date(ev.endTime).getTime();
+      return slotMs >= evStart && slotMs < evEnd;
     });
   };
 
@@ -1194,9 +1230,9 @@ export default function Home() {
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2">
               <p className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-orange-600" />
-                ช่วงเวลาที่มีผู้จองแล้วในวันที่ {formDate}:
+                ช่วงเวลาที่ไม่ว่างในวันที่ {formDate}:
               </p>
-              {modalRoomBookingsOnDate.length === 0 ? (
+              {modalRoomBookingsOnDate.length === 0 && modalRoomGcalOnDate.length === 0 ? (
                 <p className="text-xs text-emerald-600 font-bold">
                   ✓ ยังไม่มีคิวจองในวันนี้ สามารถเลือกเวลาได้ทุกช่วง
                 </p>
@@ -1208,6 +1244,15 @@ export default function Home() {
                       className="text-[11px] bg-rose-100 text-rose-800 font-bold px-2.5 py-1 rounded-xl border border-rose-200"
                     >
                       {formatTimeShort(b.start_time)} – {formatTimeShort(b.end_time)} น.
+                    </span>
+                  ))}
+                  {modalRoomGcalOnDate.map((ev) => (
+                    <span
+                      key={ev.id}
+                      title={ev.title}
+                      className="text-[11px] bg-sky-100 text-sky-800 font-bold px-2.5 py-1 rounded-xl border border-sky-200"
+                    >
+                      GCal: {ev.isAllDay ? "ทั้งวัน" : `${ev.startTimeStr} – ${ev.endTimeStr} น.`} ({ev.title})
                     </span>
                   ))}
                 </div>

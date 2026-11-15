@@ -133,6 +133,40 @@ export async function createBooking({
     );
   }
 
+  // 4b. ตรวจสอบตารางใน Google Calendar ของห้องนี้ (จองได้เฉพาะเวลานอกเหนือจากปฏิทินเท่านั้น)
+  const gcalRes = await fetch(`/api/calendar?date=${encodeURIComponent(bookingDateStr)}`, {
+    cache: "no-store",
+  });
+  const gcalData = await gcalRes.json();
+
+  if (!gcalRes.ok || gcalData.error) {
+    throw new Error("ไม่สามารถตรวจสอบตาราง Google Calendar ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง");
+  }
+
+  if (gcalData.configured && Array.isArray(gcalData.events)) {
+    const roomIdUpper = roomId.toUpperCase();
+    const gcalOverlap = gcalData.events.find((ev: any) => {
+      const matchesRoom =
+        Array.isArray(ev.roomIds) &&
+        ev.roomIds.some((rid: string) => rid.toUpperCase() === roomIdUpper);
+      if (!matchesRoom) return false;
+
+      const evStart = new Date(ev.startTime).getTime();
+      const evEnd = new Date(ev.endTime).getTime();
+      if (isNaN(evStart) || isNaN(evEnd)) return false;
+      return startMs < evEnd && endMs > evStart;
+    });
+
+    if (gcalOverlap) {
+      const timeLabel = gcalOverlap.isAllDay
+        ? "ตลอดทั้งวัน"
+        : `${gcalOverlap.startTimeStr} – ${gcalOverlap.endTimeStr} น.`;
+      throw new Error(
+        `ห้อง ${roomId} มีตารางใน Google Calendar ("${gcalOverlap.title}") ช่วงเวลา ${timeLabel} กรุณาเลือกช่วงเวลานอกเหนือจากตารางปฏิทิน`
+      );
+    }
+  }
+
   // 5. บันทึกข้อมูลการจองลงฐานข้อมูล
   const { data, error } = await supabase
     .from("bookings")

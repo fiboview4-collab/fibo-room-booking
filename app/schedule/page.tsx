@@ -4,7 +4,8 @@ import { autoReleaseExpiredBookings } from "@/lib/booking";
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import Link from "next/link";
-import { ArrowLeft, Plus, Clock, Calendar } from "lucide-react";
+import { ArrowLeft, Plus, Clock, Calendar, CalendarCheck } from "lucide-react";
+import type { GoogleCalendarEventItem } from "@/lib/google-calendar";
 
 const TIMELINE_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 
@@ -32,12 +33,32 @@ interface ScheduleBooking {
 export default function SchedulePage() {
   const [rooms, setRooms] = useState<RoomItem[]>([]);
   const [bookings, setBookings] = useState<ScheduleBooking[]>([]);
+  const [gcalEvents, setGcalEvents] = useState<GoogleCalendarEventItem[]>([]);
+  const [gcalConfigured, setGcalConfigured] = useState<boolean | null>(null);
+  const [gcalLoading, setGcalLoading] = useState<boolean>(false);
   const [floorFilter, setFloorFilter] = useState<number | "all">("all");
   const [selectedDate, setSelectedDate] = useState<string>(
-    new Date().toISOString().split("T")[0]
+    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Bangkok" })
   );
   const [currentHour, setCurrentHour] = useState<number>(new Date().getHours());
   const [currentTimeStr, setCurrentTimeStr] = useState<string>("");
+
+  const fetchGoogleCalendar = async (dateStr: string) => {
+    setGcalLoading(true);
+    try {
+      const res = await fetch(`/api/calendar?date=${encodeURIComponent(dateStr)}`, {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      setGcalConfigured(Boolean(data.configured));
+      setGcalEvents(Array.isArray(data.events) ? data.events : []);
+    } catch (err) {
+      console.error("Failed to load Google Calendar events:", err);
+      setGcalEvents([]);
+    } finally {
+      setGcalLoading(false);
+    }
+  };
 
   const fetchScheduleData = async () => {
     try {
@@ -49,8 +70,12 @@ export default function SchedulePage() {
         .order("id", { ascending: true });
 
       if (roomsData && roomsData.length > 0) {
+        const filteredRooms = roomsData.filter((r: any) => {
+          const upper = String(r.id || "").toUpperCase();
+          return !upper.startsWith("SB-") && !upper.startsWith("FIBO-");
+        });
         setRooms(
-          roomsData.map((r: any) => ({
+          filteredRooms.map((r: any) => ({
             id: r.id,
             name: r.name || r.id.toUpperCase(),
             floor: Number(r.floor) || Number(String(r.id).replace(/\D/g, "")[0]) || 3,
@@ -158,6 +183,14 @@ export default function SchedulePage() {
     };
   }, []);
 
+  useEffect(() => {
+    fetchGoogleCalendar(selectedDate);
+  }, [selectedDate]);
+
+  const availableFloors = Array.from(new Set(rooms.map((r) => r.floor))).sort(
+    (a, b) => a - b
+  );
+
   const visibleRooms = rooms.filter(
     (r) => floorFilter === "all" || r.floor === floorFilter
   );
@@ -212,8 +245,8 @@ export default function SchedulePage() {
 
       {/* Floor Filter */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          {(["all", 3, 4, 5] as const).map((fl) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {(["all", ...availableFloors] as const).map((fl) => (
             <button
               key={fl}
               onClick={() => setFloorFilter(fl)}
@@ -228,11 +261,74 @@ export default function SchedulePage() {
           ))}
         </div>
 
-        <div className="text-xs text-slate-500">
-          รายการในวันที่เลือก ({selectedDate}):{" "}
-          <strong className="text-slate-800">{bookingsForDate.length} รายการ</strong>{" "}
-          (ทั้งหมดในระบบ {bookings.length} รายการ)
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+          <span>
+            การจองระบบ ({selectedDate}):{" "}
+            <strong className="text-slate-800">{bookingsForDate.length} รายการ</strong>
+          </span>
+          {gcalConfigured && (
+            <span>
+              • Google Calendar:{" "}
+              <strong className="text-sky-700">{gcalEvents.length} รายการ</strong>
+            </span>
+          )}
         </div>
+      </div>
+
+      {/* ตารางจาก Google Calendar (แสดงเฉพาะวันที่เลือก) */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <CalendarCheck className="w-4 h-4 text-sky-600" />
+            ตารางจาก Google Calendar วันที่ {selectedDate} ({gcalEvents.length} รายการ)
+          </h2>
+          {gcalLoading && (
+            <span className="text-xs text-slate-400">กำลังโหลดปฏิทิน...</span>
+          )}
+        </div>
+
+        {gcalConfigured === false ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-sky-50 border border-sky-200 rounded-xl p-4 text-xs text-sky-900">
+            <div>
+              ยังไม่ได้เชื่อมต่อ Google Calendar Token (สำหรับดึงตารางห้อง FIBO อัตโนมัติ)
+            </div>
+            <Link
+              href="/api/google/auth"
+              className="inline-flex items-center justify-center px-3.5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-semibold transition-colors shrink-0"
+            >
+              เชื่อมต่อ Google Calendar
+            </Link>
+          </div>
+        ) : gcalEvents.length === 0 ? (
+          <div className="text-center py-4 text-slate-400 text-sm">
+            {gcalLoading ? "กำลังซิงก์ข้อมูลจาก Google Calendar..." : "ไม่มีกิจกรรมใน Google Calendar สำหรับวันที่เลือก"}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {gcalEvents.map((ev) => (
+              <div
+                key={ev.id}
+                className="border border-sky-200 rounded-xl p-3 flex flex-col justify-between gap-2 bg-sky-50/40"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-sky-900 text-xs truncate">
+                    {ev.calendarName}
+                  </span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-sky-100 text-sky-700 border border-sky-200 shrink-0">
+                    Google Calendar
+                  </span>
+                </div>
+                <div className="text-xs font-medium text-slate-800">{ev.title}</div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-sky-100">
+                  <span>{ev.roomIds.length > 0 ? ev.roomIds.join(", ") : "ทั่วไป"}</span>
+                  <span>
+                    ⏰ {ev.isAllDay ? "ตลอดวัน" : `${ev.startTimeStr} - ${ev.endTimeStr}`}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* รายการจองทั้งหมดที่ยังไม่จบ */}
@@ -296,8 +392,12 @@ export default function SchedulePage() {
           </div>
 
           {visibleRooms.map((room) => {
+            const roomIdUpper = room.id.toUpperCase();
             const roomBookings = bookingsForDate.filter(
               (b) => b.room.toLowerCase() === room.id.toLowerCase()
+            );
+            const roomGcalEvents = gcalEvents.filter((ev) =>
+              ev.roomIds.some((rid) => rid.toUpperCase() === roomIdUpper)
             );
 
             return (
@@ -318,6 +418,9 @@ export default function SchedulePage() {
                   const hit = roomBookings.find(
                     (b) => Math.floor(b.startHour) <= hr && Math.ceil(b.endHour) > hr
                   );
+                  const gcalHit = roomGcalEvents.find(
+                    (ev) => Math.floor(ev.startHour) <= hr && Math.ceil(ev.endHour) > hr
+                  );
 
                   return (
                     <div
@@ -335,6 +438,18 @@ export default function SchedulePage() {
                           <span className="font-bold truncate">{hit.title}</span>
                           <span className="opacity-90">
                             {hit.startTimeStr}-{hit.endTimeStr}
+                          </span>
+                        </div>
+                      ) : gcalHit ? (
+                        <div
+                          title={`${gcalHit.title} (${gcalHit.calendarName})`}
+                          className="w-full h-full rounded-lg p-1.5 text-[10px] leading-tight flex flex-col justify-center bg-sky-600 text-white shadow-sm"
+                        >
+                          <span className="font-bold truncate">{gcalHit.title}</span>
+                          <span className="opacity-90">
+                            {gcalHit.isAllDay
+                              ? "GCal ทั้งวัน"
+                              : `${gcalHit.startTimeStr}-${gcalHit.endTimeStr}`}
                           </span>
                         </div>
                       ) : null}
