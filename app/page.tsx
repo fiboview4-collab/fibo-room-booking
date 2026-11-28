@@ -67,6 +67,12 @@ const WEEKDAY_OPTIONS = [
   { value: 0, label: "อา." },
 ];
 
+const TIME_SELECT_OPTIONS = Array.from({ length: 48 }, (_, i) => {
+  const hh = String(Math.floor(i / 2)).padStart(2, "0");
+  const mm = i % 2 === 0 ? "00" : "30";
+  return `${hh}:${mm}`;
+});
+
 function formatThaiShortDate(dateStr: string): string {
   if (!dateStr) return "-";
   const [y, m, d] = dateStr.split("-").map(Number);
@@ -116,6 +122,7 @@ export default function Home() {
   const [selectedWeekdays, setSelectedWeekdays] = useState<number[]>([1]);
   const [formStart, setFormStart] = useState<string>("09:00");
   const [formEnd, setFormEnd] = useState<string>("12:00");
+  const [activeTimePicker, setActiveTimePicker] = useState<"start" | "end">("start");
 
   const [slotOverrides, setSlotOverrides] = useState<Record<string, SlotOverride>>({});
   const [gcalRangeEvents, setGcalRangeEvents] = useState<GoogleCalendarEventItem[]>([]);
@@ -325,6 +332,7 @@ export default function Home() {
 
   const handleOpenModal = (room: Room, presetDate?: string, presetStart?: string) => {
     setModalRoom(room);
+    setActiveTimePicker("start");
     setSubmitError("");
     setFormTitle("");
     setCourseName("");
@@ -1787,33 +1795,189 @@ export default function Home() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      เวลาเริ่มต้น
-                    </label>
-                    <input
-                      type="time"
-                      required
-                      value={formStart}
-                      onChange={(e) => setFormStart(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold outline-none focus:border-orange-500"
-                    />
-                  </div>
+                {/* Time Picker แบบ 24 ชั่วโมง (เวอร์ชันเดิม) */}
+                {(() => {
+                  const [sh, sm] = formStart.split(":").map(Number);
+                  const [eh, em] = formEnd.split(":").map(Number);
+                  const sMin = (sh || 0) * 60 + (sm || 0);
+                  let eMin = (eh || 0) * 60 + (em || 0);
+                  if (eMin <= sMin) eMin += 24 * 60;
+                  const durationHrs = Number(((eMin - sMin) / 60).toFixed(2));
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      เวลาสิ้นสุด
-                    </label>
-                    <input
-                      type="time"
-                      required
-                      value={formEnd}
-                      onChange={(e) => setFormEnd(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-bold outline-none focus:border-orange-500"
-                    />
-                  </div>
-                </div>
+                  return (
+                    <div className="space-y-3 bg-white border border-slate-200 rounded-2xl p-4">
+                      <div className="text-center space-y-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          SET YOUR TIME (24H)
+                        </span>
+                        <p className="text-xs text-slate-500">
+                          กดเลือก Start หรือ End แล้วจิ้มชั่วโมงและนาทีด้านล่าง
+                        </p>
+                      </div>
+
+                      <div className="flex items-center justify-center gap-3 py-1">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTimePicker("start")}
+                          className={`text-center px-4 py-2 rounded-2xl transition-all cursor-pointer ${
+                            activeTimePicker === "start"
+                              ? "bg-white shadow-md border-2 border-orange-500 scale-105"
+                              : "bg-slate-100 border border-slate-200"
+                          }`}
+                        >
+                          <span className="block text-[10px] font-bold text-slate-400 uppercase">
+                            Start
+                          </span>
+                          <span
+                            className={`text-xl font-black font-mono ${
+                              activeTimePicker === "start" ? "text-orange-600" : "text-slate-800"
+                            }`}
+                          >
+                            {formStart}
+                          </span>
+                        </button>
+
+                        <span className="text-slate-400 text-base font-bold">→</span>
+
+                        <button
+                          type="button"
+                          onClick={() => setActiveTimePicker("end")}
+                          className={`text-center px-4 py-2 rounded-2xl transition-all cursor-pointer ${
+                            activeTimePicker === "end"
+                              ? "bg-white shadow-md border-2 border-sky-500 scale-105"
+                              : "bg-slate-100 border border-slate-200"
+                          }`}
+                        >
+                          <span className="block text-[10px] font-bold text-slate-400 uppercase">
+                            End
+                          </span>
+                          <span
+                            className={`text-xl font-black font-mono ${
+                              activeTimePicker === "end" ? "text-sky-600" : "text-slate-800"
+                            }`}
+                          >
+                            {formEnd}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="text-center">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-800 border border-orange-200">
+                          <Clock className="w-3.5 h-3.5 text-orange-600" />
+                          ระยะเวลาใช้งาน: {durationHrs} ชั่วโมง / วัน
+                        </span>
+                      </div>
+
+                      <div className="bg-slate-50 rounded-xl border border-slate-200 p-3">
+                        <div className="grid grid-cols-2 gap-2 text-center text-[10px] font-black text-slate-400 border-b border-slate-200 pb-1.5 mb-1.5">
+                          <span>HOURS</span>
+                          <span>MINUTES</span>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 h-36">
+                          <div className="overflow-y-auto space-y-1 pr-1">
+                            {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0")).map(
+                              (hour) => {
+                                const currentVal =
+                                  activeTimePicker === "start" ? formStart : formEnd;
+                                const [currH, currM] = currentVal.split(":");
+                                const isSelected = currH === hour;
+
+                                const isPastHour =
+                                  recurrenceType === "single" &&
+                                  activeTimePicker === "start" &&
+                                  formDate === todayStr &&
+                                  Number(hour) < new Date().getHours();
+
+                                return (
+                                  <button
+                                    key={hour}
+                                    type="button"
+                                    disabled={isPastHour}
+                                    onClick={() => {
+                                      const newTime = `${hour}:${currM}`;
+                                      if (activeTimePicker === "start") setFormStart(newTime);
+                                      else setFormEnd(newTime);
+                                    }}
+                                    className={`w-full py-1.5 text-xs font-bold font-mono rounded-lg transition-all cursor-pointer ${
+                                      isPastHour
+                                        ? "text-slate-300 line-through cursor-not-allowed bg-slate-100"
+                                        : isSelected
+                                        ? activeTimePicker === "start"
+                                          ? "bg-orange-500 text-white"
+                                          : "bg-sky-500 text-white"
+                                        : "text-slate-600 hover:bg-white"
+                                    }`}
+                                  >
+                                    {hour}
+                                  </button>
+                                );
+                              }
+                            )}
+                          </div>
+
+                          <div className="overflow-y-auto space-y-1 pr-1">
+                            {[
+                              "00",
+                              "05",
+                              "10",
+                              "15",
+                              "20",
+                              "25",
+                              "30",
+                              "35",
+                              "40",
+                              "45",
+                              "50",
+                              "55",
+                            ].map((minute) => {
+                              const currentVal =
+                                activeTimePicker === "start" ? formStart : formEnd;
+                              const [currH, currM] = currentVal.split(":");
+                              const isSelected = currM === minute;
+                              const slotTime = `${currH}:${minute}`;
+
+                              const isSingleToday =
+                                recurrenceType === "single" &&
+                                activeTimePicker === "start" &&
+                                formDate === todayStr;
+                              const slotConflict = isSingleToday
+                                ? getRoomSlotConflict(modalRoom.id, formDate, slotTime, formEnd)
+                                : null;
+                              const isPast =
+                                isSingleToday && slotConflict === "เลยเวลาเริ่มต้นของวันนี้แล้ว";
+                              const isDisabled = Boolean(isPast);
+
+                              return (
+                                <button
+                                  key={minute}
+                                  type="button"
+                                  disabled={isDisabled}
+                                  onClick={() => {
+                                    const newTime = `${currH}:${minute}`;
+                                    if (activeTimePicker === "start") setFormStart(newTime);
+                                    else setFormEnd(newTime);
+                                  }}
+                                  className={`w-full py-1.5 text-xs font-bold font-mono rounded-lg transition-all cursor-pointer ${
+                                    isDisabled
+                                      ? "text-slate-300 line-through cursor-not-allowed bg-slate-100"
+                                      : isSelected
+                                      ? activeTimePicker === "start"
+                                        ? "bg-orange-500 text-white"
+                                        : "bg-sky-500 text-white"
+                                      : "text-slate-600 hover:bg-white"
+                                  }`}
+                                >
+                                  {minute} {isPast ? "(ผ่านแล้ว)" : ""}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Section 3: ตรวจสอบตารางชนรายวัน & ย้ายห้องเฉพาะวันที่ชน */}
@@ -1928,23 +2092,39 @@ export default function Home() {
                               ))}
                             </select>
 
-                            <input
-                              type="time"
+                            <select
                               value={slot.startTime}
                               onChange={(e) =>
                                 updateSlotOverride(slot.date, { startTime: e.target.value })
                               }
-                              className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold outline-none focus:border-orange-500"
-                            />
+                              className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold font-mono outline-none focus:border-orange-500"
+                            >
+                              {!TIME_SELECT_OPTIONS.includes(slot.startTime) && (
+                                <option value={slot.startTime}>{slot.startTime}</option>
+                              )}
+                              {TIME_SELECT_OPTIONS.map((t) => (
+                                <option key={`s-${t}`} value={t}>
+                                  {t}
+                                </option>
+                              ))}
+                            </select>
                             <span className="text-slate-400">–</span>
-                            <input
-                              type="time"
+                            <select
                               value={slot.endTime}
                               onChange={(e) =>
                                 updateSlotOverride(slot.date, { endTime: e.target.value })
                               }
-                              className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold outline-none focus:border-orange-500"
-                            />
+                              className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold font-mono outline-none focus:border-orange-500"
+                            >
+                              {!TIME_SELECT_OPTIONS.includes(slot.endTime) && (
+                                <option value={slot.endTime}>{slot.endTime}</option>
+                              )}
+                              {TIME_SELECT_OPTIONS.map((t) => (
+                                <option key={`e-${t}`} value={t}>
+                                  {t}
+                                </option>
+                              ))}
+                            </select>
                           </div>
                         )}
                       </div>
