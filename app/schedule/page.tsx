@@ -1,6 +1,13 @@
 "use client";
 
-import { autoReleaseExpiredBookings } from "@/lib/booking";
+import {
+  ACTIVE_BOOKING_STATUSES,
+  PURPOSE_TYPE_LABELS,
+  PurposeType,
+  REQUESTER_LEVEL_SHORT,
+  RequesterLevel,
+  autoReleaseExpiredBookings,
+} from "@/lib/booking";
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import Link from "next/link";
@@ -49,6 +56,10 @@ interface ScheduleBooking {
   status: string;
   people: number;
   bookedBy?: string;
+  requesterLevel?: string;
+  purposeType?: string;
+  courseName?: string;
+  needAircon?: boolean;
 }
 
 interface SelectedEventDetail {
@@ -62,6 +73,10 @@ interface SelectedEventDetail {
   location?: string;
   people?: number;
   bookedBy?: string;
+  requesterLevel?: string;
+  purposeType?: string;
+  courseName?: string;
+  needAircon?: boolean;
 }
 
 function getBangkokDateStr(offsetDays = 0): string {
@@ -186,7 +201,7 @@ export default function SchedulePage() {
       const { data: bookingsData, error } = await supabase
         .from("bookings")
         .select("*")
-        .in("status", ["pending", "checked_in"])
+        .in("status", [...ACTIVE_BOOKING_STATUSES])
         .order("start_time", { ascending: true });
 
       if (error) {
@@ -238,6 +253,10 @@ export default function SchedulePage() {
               status: b.status || "pending",
               people: b.people || b.attendees || 1,
               bookedBy: b.booked_by || undefined,
+              requesterLevel: b.requester_level || undefined,
+              purposeType: b.purpose_type || undefined,
+              courseName: b.course_name || undefined,
+              needAircon: Boolean(b.need_aircon),
             };
           });
 
@@ -286,9 +305,10 @@ export default function SchedulePage() {
     (r) => floorFilter === "all" || r.floor === floorFilter
   );
 
+  const maxBookDateBangkok = getBangkokDateStr(180);
   const bookingsForDate = bookings.filter((b) => b.date === selectedDate);
   const canBookOnSelectedDate =
-    selectedDate === todayBangkok || selectedDate === tomorrowBangkok;
+    selectedDate >= todayBangkok && selectedDate <= maxBookDateBangkok;
 
   const handleQuickBookSlot = (roomId: string, hr: number) => {
     if (!canBookOnSelectedDate) return;
@@ -453,11 +473,11 @@ export default function SchedulePage() {
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
-              เช็คอินแล้ว
+              อนุมัติแล้ว
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-orange-500" />
-              รอเช็คอิน
+              รออนุมัติ
             </span>
           </div>
 
@@ -636,7 +656,7 @@ export default function SchedulePage() {
                         const leftPct = ((cStart - TIMELINE_START) / TIMELINE_SPAN) * 100;
                         const widthPct = ((cEnd - cStart) / TIMELINE_SPAN) * 100;
 
-                        const isCheckedIn = b.status === "checked_in";
+                        const isApproved = b.status === "approved" || b.status === "checked_in";
 
                         return (
                           <button
@@ -650,14 +670,18 @@ export default function SchedulePage() {
                                 roomLabel: room.name,
                                 date: b.date,
                                 timeRange: `${b.startTimeStr} – ${b.endTimeStr} น.`,
-                                statusLabel: isCheckedIn ? "เช็คอินแล้ว (กำลังใช้งาน)" : "รอเช็คอิน",
+                                statusLabel: isApproved ? "อนุมัติแล้ว" : "รออนุมัติ",
                                 people: b.people,
                                 bookedBy: b.bookedBy,
+                                requesterLevel: b.requesterLevel,
+                                purposeType: b.purposeType,
+                                courseName: b.courseName,
+                                needAircon: b.needAircon,
                               })
                             }
                             title={`${b.title} (${b.startTimeStr}-${b.endTimeStr})`}
                             className={`fibo-event-bar absolute top-1.5 bottom-1.5 z-10 px-2.5 py-1 rounded-xl text-white shadow-sm flex flex-col justify-center text-left overflow-hidden cursor-pointer ${
-                              isCheckedIn
+                              isApproved
                                 ? "bg-gradient-to-r from-emerald-500 to-teal-600 border border-emerald-300/40"
                                 : "bg-gradient-to-r from-orange-500 to-amber-500 border border-orange-300/40"
                             }`}
@@ -767,24 +791,34 @@ export default function SchedulePage() {
                               date: b.date,
                               timeRange: `${b.startTimeStr} – ${b.endTimeStr} น.`,
                               statusLabel:
-                                b.status === "checked_in" ? "เช็คอินแล้ว" : "รอเช็คอิน",
+                                b.status === "approved" || b.status === "checked_in"
+                                  ? "อนุมัติแล้ว"
+                                  : "รออนุมัติ",
                               people: b.people,
                               bookedBy: b.bookedBy,
+                              requesterLevel: b.requesterLevel,
+                              purposeType: b.purposeType,
+                              courseName: b.courseName,
+                              needAircon: b.needAircon,
                             })
                           }
                           className={`w-full text-left p-2.5 rounded-xl border transition-colors cursor-pointer ${
-                            b.status === "checked_in"
+                            b.status === "approved" || b.status === "checked_in"
                               ? "bg-emerald-50 hover:bg-emerald-100/80 border-emerald-200"
                               : "bg-orange-50 hover:bg-orange-100/80 border-orange-200"
                           }`}
                         >
                           <div
                             className={`flex items-center justify-between text-[11px] font-bold ${
-                              b.status === "checked_in" ? "text-emerald-700" : "text-orange-700"
+                              b.status === "approved" || b.status === "checked_in"
+                                ? "text-emerald-700"
+                                : "text-orange-700"
                             }`}
                           >
                             <span>
-                              {b.status === "checked_in" ? "เช็คอินแล้ว" : "รอเช็คอิน"}
+                              {b.status === "approved" || b.status === "checked_in"
+                                ? "อนุมัติแล้ว"
+                                : "รออนุมัติ"}
                             </span>
                             <span>
                               {b.startTimeStr}–{b.endTimeStr}
@@ -968,9 +1002,15 @@ export default function SchedulePage() {
                       date: b.date,
                       timeRange: `${b.startTimeStr} – ${b.endTimeStr} น.`,
                       statusLabel:
-                        b.status === "checked_in" ? "เช็คอินแล้ว" : "รอเช็คอิน",
+                        b.status === "approved" || b.status === "checked_in"
+                          ? "อนุมัติแล้ว"
+                          : "รออนุมัติ",
                       people: b.people,
                       bookedBy: b.bookedBy,
+                      requesterLevel: b.requesterLevel,
+                      purposeType: b.purposeType,
+                      courseName: b.courseName,
+                      needAircon: b.needAircon,
                     })
                   }
                   className="fibo-glass-card text-left border border-slate-200 rounded-xl p-3.5 flex flex-col justify-between gap-2 cursor-pointer"
@@ -981,12 +1021,14 @@ export default function SchedulePage() {
                     </span>
                     <span
                       className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
-                        b.status === "checked_in"
+                        b.status === "approved" || b.status === "checked_in"
                           ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                           : "bg-amber-50 text-amber-700 border border-amber-200"
                       }`}
                     >
-                      {b.status === "checked_in" ? "เช็คอินแล้ว" : "รอเช็คอิน"}
+                      {b.status === "approved" || b.status === "checked_in"
+                        ? "อนุมัติแล้ว"
+                        : "รออนุมัติ"}
                     </span>
                   </div>
                   <div className="text-xs font-semibold text-slate-700 line-clamp-2">
@@ -1077,7 +1119,34 @@ export default function SchedulePage() {
               {selectedEvent.bookedBy && (
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500 font-medium">ผู้จอง</span>
-                  <span className="font-bold text-slate-900">{selectedEvent.bookedBy}</span>
+                  <span className="font-bold text-slate-900">
+                    {selectedEvent.bookedBy}
+                    {selectedEvent.requesterLevel
+                      ? ` (${
+                          REQUESTER_LEVEL_SHORT[
+                            (selectedEvent.requesterLevel as RequesterLevel) || "bachelor"
+                          ] || selectedEvent.requesterLevel
+                        })`
+                      : ""}
+                  </span>
+                </div>
+              )}
+              {selectedEvent.purposeType && (
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 font-medium">ประเภท / รายวิชา</span>
+                  <span className="font-bold text-slate-900 text-right">
+                    {PURPOSE_TYPE_LABELS[(selectedEvent.purposeType as PurposeType) || "other"] ||
+                      ""}
+                    {selectedEvent.courseName ? ` • ${selectedEvent.courseName}` : ""}
+                  </span>
+                </div>
+              )}
+              {selectedEvent.source === "booking" && (
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 font-medium">เครื่องปรับอากาศ</span>
+                  <span className="font-bold text-slate-900">
+                    {selectedEvent.needAircon ? "ขอใช้แอร์" : "ไม่ใช้แอร์"}
+                  </span>
                 </div>
               )}
             </div>

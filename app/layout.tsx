@@ -1,31 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import UserNav from "@/components/UserNav";
 import "./globals.css";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { supabase } from "@/lib/supabase";
 import {
   Home,
   CalendarRange,
   CalendarDays,
-  KeyRound,
   Cpu,
   X,
 } from "lucide-react";
 
 const navItems = [
   { name: "Home", href: "/", icon: Home },
-  { name: "Schedule", href: "/schedule", icon: CalendarRange, badge: "NEW" },
+  { name: "Schedule", href: "/schedule", icon: CalendarRange },
   { name: "My Booking", href: "/my-booking", icon: CalendarDays },
-  { name: "Check In", href: "/check-in", icon: KeyRound },
 ];
 
 const BOT_QUOTES = [
   "ยินดีต้อนรับสู่ระบบจองห้องปฏิบัติการ FIBO Robotics Lab คร้าบ!",
-  "จองเสร็จอย่าลืมสแกน QR Code หน้าห้องภายใน 15 นาทีนะ!",
-  "ลองกดปุ่ม 'AI Smart Match' ด้านบน ให้ระบบช่วยเลือกห้องที่เหมาะที่สุดได้นะ!",
-  "เซนเซอร์อาคาร FIBO เชื่อมต่อฐานข้อมูลแบบ Real-time 100%",
+  "ตอนนี้สามารถจองต่อเนื่องหลายวัน (เช่น ทุกวันจันทร์) และเลือกห้องสำรองเฉพาะวันที่ชนได้แล้ว!",
+  "คำขอจองจะถูกส่งให้แอดมินพิจารณาอนุมัติ และติดตามผลได้ในหน้า My Booking",
+  "เซนเซอร์ตารางห้องเชื่อมต่อ Google Calendar และ Supabase แบบ Real-time",
 ];
 
 export default function RootLayout({
@@ -37,8 +36,54 @@ export default function RootLayout({
   const [showBotTip, setShowBotTip] = useState(true);
   const [dialogueIndex, setDialogueIndex] = useState(0);
   const [isBouncing, setIsBouncing] = useState(false);
+  const [adminPendingCount, setAdminPendingCount] = useState(0);
 
   const isAuthOrKiosk = pathname === "/login" || pathname?.startsWith("/kiosk");
+
+  useEffect(() => {
+    const checkAdminPending = async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.user) return;
+      const email = session.user.email || "";
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", session.user.id)
+        .single();
+      const admin =
+        email === "admin@fibo.kmutt.ac.th" ||
+        profile?.role === "admin" ||
+        session.user.user_metadata?.role === "admin";
+      if (!admin) {
+        setAdminPendingCount(0);
+        return;
+      }
+      const { data: pendingRows } = await supabase
+        .from("bookings")
+        .select("id, batch_id")
+        .eq("status", "pending");
+      if (pendingRows) {
+        const distinct = new Set(pendingRows.map((r: any) => r.batch_id || r.id));
+        setAdminPendingCount(distinct.size);
+      }
+    };
+
+    checkAdminPending();
+    const channel = supabase
+      .channel("mobile-nav-pending")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bookings" },
+        () => checkAdminPending()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [pathname]);
 
   const handleBotClick = () => {
     setIsBouncing(true);
@@ -75,8 +120,8 @@ export default function RootLayout({
             {children}
           </div>
 
-          {/* น้องหุ่นยนต์ FIBO AI Bot (แสดงเฉพาะจอคอม/แท็บเล็ต) */}
-          <div className="fixed bottom-6 right-6 z-40 hidden sm:flex items-end gap-3">
+          {/* น้องหุ่นยนต์ FIBO AI Bot (แสดงเฉพาะจอ Desktop >= 1024px เพื่อไม่ให้ทับเมนูมือถือ) */}
+          <div className="fixed bottom-6 right-6 z-40 hidden lg:flex items-end gap-3">
             {showBotTip && (
               <div className="fibo-glass-nav rounded-2xl p-3.5 max-w-[220px] text-xs shadow-xl">
                 <div className="flex items-center justify-between gap-2 mb-1 border-b border-slate-100 pb-1">
@@ -127,11 +172,12 @@ export default function RootLayout({
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.href;
+              const showBadge = item.href === "/my-booking" && adminPendingCount > 0;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-xl text-[10px] font-bold transition-colors ${
+                  className={`relative flex flex-col items-center gap-0.5 py-1 px-3 rounded-xl text-[10px] font-bold transition-colors ${
                     isActive
                       ? "text-[#EA580C] bg-orange-500/10"
                       : "text-slate-400 hover:text-slate-600"
@@ -139,6 +185,11 @@ export default function RootLayout({
                 >
                   <Icon className="w-5 h-5" />
                   <span>{item.name}</span>
+                  {showBadge && (
+                    <span className="absolute -top-0.5 right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[9px] font-black flex items-center justify-center">
+                      {adminPendingCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}

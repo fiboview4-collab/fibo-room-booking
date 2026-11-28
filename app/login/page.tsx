@@ -4,11 +4,13 @@ import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import type { GoogleCalendarEventItem } from "@/lib/google-calendar";
+import { ACTIVE_BOOKING_STATUSES } from "@/lib/booking";
 import {
   ArrowRight,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
+  ClipboardCheck,
   Clock,
   DoorOpen,
   Eye,
@@ -17,7 +19,6 @@ import {
   LogIn,
   Mail,
   MousePointerClick,
-  QrCode,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -28,23 +29,23 @@ import {
 
 const LEFT_TAGS = [
   { label: "RoboticsLab", rotate: "-rotate-6", offset: "translate-x-4 lg:translate-x-8", delay: "fibo-float-d1", pop: "fibo-delay-3" },
-  { label: "SmartBooking", rotate: "rotate-2", offset: "-translate-x-1 lg:-translate-x-2", delay: "fibo-float-d2", pop: "fibo-delay-4" },
+  { label: "MultiDayBooking", rotate: "rotate-2", offset: "-translate-x-1 lg:-translate-x-2", delay: "fibo-float-d2", pop: "fibo-delay-4" },
   { label: "KMUTT", rotate: "-rotate-3", offset: "translate-x-6 lg:translate-x-10", delay: "fibo-float-d3", pop: "fibo-delay-5" },
 ];
 
 const RIGHT_TAGS = [
-  { label: "QRCheckIn", rotate: "rotate-6", offset: "-translate-x-4 lg:-translate-x-8", delay: "fibo-float-d2", pop: "fibo-delay-3" },
+  { label: "AdminApproval", rotate: "rotate-6", offset: "-translate-x-4 lg:-translate-x-8", delay: "fibo-float-d2", pop: "fibo-delay-3" },
   { label: "GoogleCalendar", rotate: "-rotate-3", offset: "translate-x-1 lg:translate-x-2", delay: "fibo-float-d3", pop: "fibo-delay-4" },
   { label: "RealTimeRoom", rotate: "rotate-3", offset: "-translate-x-6 lg:-translate-x-10", delay: "fibo-float-d1", pop: "fibo-delay-5" },
 ];
 
-const ALL_TAGS = ["RoboticsLab", "SmartBooking", "QRCheckIn", "GoogleCalendar", "KMUTT"];
+const ALL_TAGS = ["RoboticsLab", "MultiDayBooking", "AdminApproval", "GoogleCalendar", "KMUTT"];
 
 const FEATURES = [
   {
     icon: MousePointerClick,
-    title: "Smart Booking",
-    desc: "จองห้องได้ในไม่กี่คลิก ระบบตรวจสอบเวลาทับซ้อนและโควต้าการใช้งานให้อัตโนมัติ",
+    title: "Multi-Day Booking",
+    desc: "ขอใช้ห้องได้ทั้งรายวัน รายสัปดาห์ หรือต่อเนื่องหลายวัน พร้อมเลือกห้องสำรองเฉพาะวันที่ชนตาราง",
     gradient: "from-[#ff6b00] to-amber-400",
     glow: "shadow-orange-500/30",
   },
@@ -56,9 +57,9 @@ const FEATURES = [
     glow: "shadow-sky-500/30",
   },
   {
-    icon: QrCode,
-    title: "Instant QR Check-In",
-    desc: "สแกน QR หน้าห้องเพื่อยืนยันเข้าใช้งาน พร้อมคืนห้องอัตโนมัติเมื่อหมดเวลา",
+    icon: ClipboardCheck,
+    title: "Admin Approval Flow",
+    desc: "ส่งคำขอพร้อมรายละเอียดรายวิชา งานแข่ง หรือวิจัย ให้แอดมินตรวจสอบและอนุมัติได้ทันที",
     gradient: "from-slate-800 to-slate-600",
     glow: "shadow-slate-900/25",
   },
@@ -211,7 +212,7 @@ export default function LoginPage() {
         supabase
           .from("bookings")
           .select("id, room_id, title, start_time, end_time, status, people, attendees")
-          .in("status", ["pending", "checked_in"])
+          .in("status", [...ACTIVE_BOOKING_STATUSES])
           .order("start_time", { ascending: true }),
         fetch(`/api/calendar?date=${encodeURIComponent(todayStr)}`, {
           cache: "no-store",
@@ -756,11 +757,11 @@ export default function LoginPage() {
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded bg-[#ff6b00] inline-block" />
-                <span>กำลังใช้งาน</span>
+                <span>อนุมัติแล้ว / กำลังใช้งาน</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded bg-amber-400 inline-block" />
-                <span>จองไว้แล้ว (รอเช็คอิน)</span>
+                <span>รออนุมัติ</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded border border-slate-300 bg-white inline-block" />
@@ -875,20 +876,20 @@ export default function LoginPage() {
                             if (e <= s) return null;
                             const leftPct = ((s - TIMELINE_START) / TIMELINE_SPAN) * 100;
                             const widthPct = ((e - s) / TIMELINE_SPAN) * 100;
-                            const isCheckedIn = b.status === "checked_in";
+                            const isApproved = b.status === "approved" || b.status === "checked_in";
                             return (
                               <div
                                 key={`bk-${b.id}`}
                                 style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                                 title={`${b.title} (${b.startTimeStr}-${b.endTimeStr})`}
                                 className={`fibo-bar-grow fibo-event-bar absolute top-2 bottom-2 px-2.5 rounded-xl shadow-md flex flex-col justify-center overflow-hidden ${
-                                  isCheckedIn
+                                  isApproved
                                     ? "bg-gradient-to-r from-[#ff6b00] to-[#ff8a3d] text-white shadow-orange-500/25"
                                     : "bg-gradient-to-r from-amber-300 to-amber-400 text-slate-900 shadow-amber-400/25"
                                 }`}
                               >
                                 <span className="text-[11px] font-bold truncate leading-tight">{b.title}</span>
-                                <span className={`text-[10px] truncate ${isCheckedIn ? "text-orange-100" : "text-amber-950"}`}>
+                                <span className={`text-[10px] truncate ${isApproved ? "text-orange-100" : "text-amber-950"}`}>
                                   {b.startTimeStr} - {b.endTimeStr}
                                 </span>
                               </div>
@@ -967,14 +968,17 @@ export default function LoginPage() {
                               <div
                                 key={`m-bk-${b.id}`}
                                 className={`rounded-xl px-3 py-2 text-xs border ${
-                                  b.status === "checked_in"
+                                  b.status === "approved" || b.status === "checked_in"
                                     ? "bg-orange-50 border-orange-200 text-orange-950"
                                     : "bg-amber-50 border-amber-200 text-amber-950"
                                 }`}
                               >
                                 <div className="font-bold truncate">{b.title}</div>
                                 <div className="text-[11px] opacity-80">
-                                  {b.startTimeStr} - {b.endTimeStr} น. • {b.status === "checked_in" ? "กำลังใช้งาน" : "รอเช็คอิน"}
+                                  {b.startTimeStr} - {b.endTimeStr} น. •{" "}
+                                  {b.status === "approved" || b.status === "checked_in"
+                                    ? "อนุมัติแล้ว"
+                                    : "รออนุมัติ"}
                                 </div>
                               </div>
                             ))}

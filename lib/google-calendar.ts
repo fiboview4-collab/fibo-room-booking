@@ -5,6 +5,7 @@ export interface GoogleCalendarEventItem {
   roomIds: string[];
   title: string;
   location?: string;
+  dateStr: string;
   startTime: string;
   endTime: string;
   isAllDay: boolean;
@@ -17,11 +18,22 @@ export interface GoogleCalendarEventItem {
 const BANGKOK_TZ = "Asia/Bangkok";
 
 /**
- * Format an ISO timestamp into HH:MM and decimal hour in Asia/Bangkok timezone
+ * Format an ISO timestamp into YYYY-MM-DD, HH:MM and decimal hour in Asia/Bangkok timezone
  * so Vercel (UTC) and local machines produce identical schedule hours.
  */
-function parseBangkokTime(isoOrDate: string): { hourDecimal: number; timeStr: string } {
+function parseBangkokDateTime(isoOrDate: string): {
+  dateStr: string;
+  hourDecimal: number;
+  timeStr: string;
+} {
   const date = new Date(isoOrDate);
+  const dateStr = new Intl.DateTimeFormat("en-CA", {
+    timeZone: BANGKOK_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: BANGKOK_TZ,
     hour: "2-digit",
@@ -34,9 +46,16 @@ function parseBangkokTime(isoOrDate: string): { hourDecimal: number; timeStr: st
   const normalizedHour = hour === 24 ? 0 : hour;
 
   return {
+    dateStr,
     hourDecimal: normalizedHour + minute / 60,
     timeStr: `${String(normalizedHour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
   };
+}
+
+function addDaysIso(dateStr: string, delta: number): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + delta));
+  return dt.toISOString().split("T")[0];
 }
 
 /**
@@ -54,7 +73,6 @@ export function extractRoomIds(text: string): string[] {
 
     if (match[2]) {
       const secondRaw = match[2];
-      // Handle shorthand like "FB304-5" -> "FB305" or full "FB 301-302" -> "FB302"
       const second =
         secondRaw.length < first.length
           ? `${first.slice(0, first.length - secondRaw.length)}${secondRaw}`
@@ -115,10 +133,11 @@ interface RawCalendarEvent {
 }
 
 /**
- * Fetch all Google Calendar events for a given YYYY-MM-DD date across FIBO room calendars.
+ * Fetch all Google Calendar events across FIBO room calendars for an inclusive date range (YYYY-MM-DD).
  */
-export async function fetchGoogleCalendarEventsForDate(
-  dateStr: string
+export async function fetchGoogleCalendarEventsForRange(
+  startDateStr: string,
+  endDateStr: string
 ): Promise<GoogleCalendarEventItem[]> {
   const accessToken = await getGoogleAccessToken();
 
@@ -138,15 +157,14 @@ export async function fetchGoogleCalendarEventsForDate(
   const listData = await listRes.json();
   const calendars: RawCalendarListEntry[] = listData.items || [];
 
-  // Include FIBO room calendars (e.g. "FB 202 : ...") and "FIBOVIEW", skip holidays/birthdays
   const targetCalendars = calendars.filter((cal) => {
     const name = cal.summary || "";
     if (cal.id.includes("#holiday@") || cal.id.includes("#contacts@")) return false;
     return /\bFB\s*\d{3}/i.test(name) || /fiboview/i.test(name);
   });
 
-  const timeMin = encodeURIComponent(`${dateStr}T00:00:00+07:00`);
-  const timeMax = encodeURIComponent(`${dateStr}T23:59:59+07:00`);
+  const timeMin = encodeURIComponent(`${startDateStr}T00:00:00+07:00`);
+  const timeMax = encodeURIComponent(`${endDateStr}T23:59:59+07:00`);
 
   const perCalendarResults = await Promise.all(
     targetCalendars.map(async (cal) => {
@@ -155,7 +173,7 @@ export async function fetchGoogleCalendarEventsForDate(
 
       const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
         cal.id
-      )}/events?singleEvents=true&orderBy=startTime&timeMin=${timeMin}&timeMax=${timeMax}`;
+      )}/events?singleEvents=true&orderBy=startTime&maxResults=2500&timeMin=${timeMin}&timeMax=${timeMax}`;
 
       const evRes = await fetch(url, {
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -169,56 +187,90 @@ export async function fetchGoogleCalendarEventsForDate(
 
       const evData = await evRes.json();
       const rawEvents: RawCalendarEvent[] = evData.items || [];
+      const items: GoogleCalendarEventItem[] = [];
 
-      return rawEvents
-        .filter((ev) => ev.status !== "cancelled")
-        .map((ev): GoogleCalendarEventItem => {
-          const isAllDay = Boolean(ev.start?.date && !ev.start?.dateTime);
-          const startIso = isAllDay
-            ? `${dateStr}T00:00:00+07:00`
-            : ev.start?.dateTime || `${dateStr}T08:00:00+07:00`;
-          const endIso = isAllDay
-            ? `${dateStr}T23:59:59+07:00`
-            : ev.end?.dateTime || `${dateStr}T20:00:00+07:00`;
+      for (const ev of rawEvents) {
+        if (ev.status === "cancelled") continue;
 
-          const startParsed = isAllDay
-            ? { hourDecimal: 8, timeStr: "08:00" }
-            : parseBangkokTime(startIso);
-          const endParsed = isAllDay
-            ? { hourDecimal: 20, timeStr: "20:00" }
-            : parseBangkokTime(endIso);
+        const isAllDay = Boolean(ev.start?.date && !ev.start?.dateTime);
+        const title = ev.summary || "ไม่ระบุหัวข้อ";
+        const eventRoomIds =
+          calRoomIds.length > 0
+            ? calRoomIds
+            : extractRoomIds(`${title} ${ev.location || ""}`);
 
-          const title = ev.summary || "ไม่ระบุหัวข้อ";
-          const eventRoomIds =
-            calRoomIds.length > 0
-              ? calRoomIds
-              : extractRoomIds(`${title} ${ev.location || ""}`);
+        if (isAllDay && ev.start?.date) {
+          const evStartDate = ev.start.date;
+          const evEndDateExclusive = ev.end?.date || addDaysIso(evStartDate, 1);
+          const loopStart = evStartDate > startDateStr ? evStartDate : startDateStr;
+          const rangeCapEnd = addDaysIso(endDateStr, 1);
+          const loopEnd = evEndDateExclusive < rangeCapEnd ? evEndDateExclusive : rangeCapEnd;
 
-          return {
+          let cursor = loopStart;
+          let guard = 0;
+          while (cursor < loopEnd && guard < 200) {
+            items.push({
+              id: `${cal.id}::${ev.id}::${cursor}`,
+              calendarId: cal.id,
+              calendarName: calName,
+              roomIds: eventRoomIds,
+              title,
+              location: ev.location,
+              dateStr: cursor,
+              startTime: `${cursor}T00:00:00+07:00`,
+              endTime: `${cursor}T23:59:59+07:00`,
+              isAllDay: true,
+              startHour: 8,
+              endHour: 20,
+              startTimeStr: "08:00",
+              endTimeStr: "20:00",
+            });
+            cursor = addDaysIso(cursor, 1);
+            guard += 1;
+          }
+        } else {
+          const startIso = ev.start?.dateTime || `${startDateStr}T08:00:00+07:00`;
+          const endIso = ev.end?.dateTime || `${startDateStr}T20:00:00+07:00`;
+          const startParsed = parseBangkokDateTime(startIso);
+          const endParsed = parseBangkokDateTime(endIso);
+
+          items.push({
             id: `${cal.id}::${ev.id}`,
             calendarId: cal.id,
             calendarName: calName,
             roomIds: eventRoomIds,
             title,
             location: ev.location,
+            dateStr: startParsed.dateStr,
             startTime: startIso,
             endTime: endIso,
-            isAllDay,
+            isAllDay: false,
             startHour: startParsed.hourDecimal,
             endHour:
               endParsed.hourDecimal > startParsed.hourDecimal
                 ? endParsed.hourDecimal
-                : isAllDay
-                ? 20
                 : startParsed.hourDecimal + 1,
             startTimeStr: startParsed.timeStr,
             endTimeStr: endParsed.timeStr,
-          };
-        });
+          });
+        }
+      }
+
+      return items;
     })
   );
 
-  return perCalendarResults
-    .flat()
-    .sort((a, b) => a.startHour - b.startHour);
+  return perCalendarResults.flat().sort((a, b) => {
+    if (a.dateStr !== b.dateStr) return a.dateStr.localeCompare(b.dateStr);
+    return a.startHour - b.startHour;
+  });
+}
+
+/**
+ * Fetch all Google Calendar events for a single YYYY-MM-DD date across FIBO room calendars.
+ */
+export async function fetchGoogleCalendarEventsForDate(
+  dateStr: string
+): Promise<GoogleCalendarEventItem[]> {
+  return fetchGoogleCalendarEventsForRange(dateStr, dateStr);
 }

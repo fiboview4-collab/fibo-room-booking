@@ -49,6 +49,20 @@ CREATE TABLE IF NOT EXISTS public.bookings (
   check_in_deadline timestamptz,
   checked_in_at timestamptz,
   expires_at timestamptz,
+  batch_id uuid,
+  requester_level text NOT NULL DEFAULT 'bachelor',
+  purpose_type text NOT NULL DEFAULT 'other',
+  course_name text,
+  contact_phone text,
+  need_aircon boolean NOT NULL DEFAULT false,
+  recurrence_type text NOT NULL DEFAULT 'single',
+  recurrence_summary text,
+  original_room_id text,
+  moved_note text,
+  admin_note text,
+  reviewed_by text,
+  reviewed_at timestamptz,
+  gcal_event_id text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -60,6 +74,8 @@ CREATE INDEX IF NOT EXISTS idx_bookings_room_id ON public.bookings(room_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_status ON public.bookings(status);
 CREATE INDEX IF NOT EXISTS idx_bookings_start_time ON public.bookings(start_time);
 CREATE INDEX IF NOT EXISTS idx_bookings_user_id ON public.bookings(user_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_batch_id ON public.bookings(batch_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_date ON public.bookings(date);
 
 -- ============================================================================
 -- 3. Row Level Security (RLS)

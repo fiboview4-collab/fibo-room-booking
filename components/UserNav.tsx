@@ -9,50 +9,81 @@ import {
   Building2,
   Calendar,
   BookOpen,
-  KeyRound,
   Monitor,
 } from "lucide-react";
 
 export default function UserNav() {
   const pathname = usePathname();
   const [isAdmin, setIsAdmin] = useState(false);
+  const [pendingBatchCount, setPendingBatchCount] = useState(0);
+
+  const loadRoleAndPending = async () => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session?.user) return;
+
+    const email = session.user.email || "";
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", session.user.id)
+      .single();
+
+    const admin =
+      email === "admin@fibo.kmutt.ac.th" ||
+      profile?.role === "admin" ||
+      session.user.user_metadata?.role === "admin";
+
+    setIsAdmin(admin);
+
+    if (admin) {
+      const { data: pendingRows } = await supabase
+        .from("bookings")
+        .select("id, batch_id")
+        .eq("status", "pending");
+
+      if (pendingRows) {
+        const distinctBatches = new Set(
+          pendingRows.map((r: any) => r.batch_id || r.id)
+        );
+        setPendingBatchCount(distinctBatches.size);
+      }
+    } else {
+      setPendingBatchCount(0);
+    }
+  };
 
   useEffect(() => {
-    const checkRole = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (!session?.user) return;
-
-      const email = session.user.email || "";
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", session.user.id)
-        .single();
-
-      const admin =
-        email === "admin@fibo.kmutt.ac.th" ||
-        profile?.role === "admin" ||
-        session.user.user_metadata?.role === "admin";
-
-      setIsAdmin(admin);
-    };
-
-    checkRole();
+    loadRoleAndPending();
   }, [pathname]);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel("usernav-pending-badge")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "bookings" },
+        () => loadRoleAndPending()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   const navItems = [
     { href: "/", label: "Home", icon: Building2 },
     { href: "/schedule", label: "Schedule", icon: Calendar, badge: "LIVE" },
     {
       href: "/my-booking",
-      label: isAdmin ? "All Bookings (Admin)" : "My Booking",
+      label: isAdmin ? "อนุมัติ / การจองทั้งหมด" : "My Booking",
       icon: BookOpen,
+      pendingCount: isAdmin ? pendingBatchCount : 0,
     },
-    { href: "/check-in", label: "Check In", icon: KeyRound },
   ];
 
   return (
@@ -93,13 +124,24 @@ export default function UserNav() {
                 }`}
               >
                 <span className="flex items-center gap-3">
-                  <Icon className="w-4 h-4" /> {item.label}
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
                 </span>
-                {item.badge && (
+                {item.pendingCount && item.pendingCount > 0 ? (
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                      isActive
+                        ? "bg-white text-[#EA580C]"
+                        : "bg-amber-500 text-slate-950"
+                    }`}
+                  >
+                    {item.pendingCount}
+                  </span>
+                ) : item.badge ? (
                   <span className="text-[9px] bg-orange-500/20 text-orange-400 px-2 py-0.5 rounded-full font-black">
                     {item.badge}
                   </span>
-                )}
+                ) : null}
               </Link>
             );
           })}
@@ -118,7 +160,7 @@ export default function UserNav() {
                     : "text-orange-300 hover:bg-orange-500/10"
                 }`}
               >
-                <Monitor className="w-4 h-4" /> เปิดจอ Kiosk หน้าห้อง
+                <Monitor className="w-4 h-4 shrink-0" /> จอสถานะหน้าห้อง (Kiosk)
               </Link>
             </div>
           )}
