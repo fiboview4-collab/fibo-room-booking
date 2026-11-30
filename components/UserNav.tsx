@@ -10,7 +10,11 @@ import {
   Calendar,
   BookOpen,
   Monitor,
+  QrCode,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
+
+const SITE_URL = "https://fibo-room-booking.vercel.app";
 
 export default function UserNav() {
   const pathname = usePathname();
@@ -165,6 +169,30 @@ export default function UserNav() {
             </div>
           )}
         </nav>
+
+        {/* QR Code สำหรับเข้าสู่เว็บไซต์ (แสดงเฉพาะหน้าหลัก) */}
+        {pathname === "/" && (
+          <div className="pt-4 border-t border-slate-800">
+            <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-4 flex flex-col items-center text-center gap-2.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-200">
+                <QrCode className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                <span>สแกนเข้าสู่เว็บไซต์</span>
+              </div>
+              <div className="bg-white p-2.5 rounded-xl shadow-inner">
+                <QRCodeSVG
+                  value={SITE_URL}
+                  size={120}
+                  level="M"
+                  fgColor="#0F172A"
+                  bgColor="#FFFFFF"
+                />
+              </div>
+              <p className="text-[10px] text-slate-400 break-all leading-tight">
+                {SITE_URL.replace(/^https?:\/\//, "")}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Footer */}
